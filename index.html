@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Free Temp Mail Dashboard</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 20px auto; padding: 0 20px; background: #f4f4f9; color: #333; }
+        .box { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .email-display { font-size: 1.2rem; font-weight: bold; color: #0066cc; display: inline-block; margin-right: 10px; }
+        button { background: #0066cc; color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; }
+        button:hover { background: #0052a3; }
+        .mail-item { border-bottom: 1px solid #eee; padding: 10px 0; }
+        .mail-item:last-child { border-bottom: none; }
+        .sender { font-weight: bold; color: #555; }
+        .subject { color: #222; margin: 5px 0; }
+        .content { font-size: 0.9rem; color: #666; background: #f9f9f9; padding: 10px; border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+    <h1>Custom Temp Mail Service</h1>
+    
+    <div class="box">
+        <p>Your Temporary Email Address:</p>
+        <span id="emailAddr" class="email-display">Generating...</span>
+        <button onclick="createNewEmail()">New Address</button>
+    </div>
+
+    <div class="box">
+        <h2>Inbox (<span id="status">Checking...</span>)</h2>
+        <div id="emails">No messages yet. Dashboard auto-refreshes every 5 seconds.</div>
+    </div>
+
+    <script>
+        let currentEmail = "";
+        let login = "";
+        let domain = "";
+        let intervalId = null;
+
+        async function createNewEmail() {
+            document.getElementById('emailAddr').innerText = "Generating...";
+            document.getElementById('emails').innerHTML = "No messages yet. Dashboard auto-refreshes every 5 seconds.";
+            
+            // Fetch a random email from 1secmail API
+            const res = await fetch('https://1secmail.com');
+            const data = await res.json();
+            currentEmail = data[0];
+            
+            document.getElementById('emailAddr').innerText = currentEmail;
+            
+            // Split email into login and domain for API requests
+            [login, domain] = currentEmail.split('@');
+            
+            // Restart polling for the new email
+            if (intervalId) clearInterval(intervalId);
+            checkMail();
+            intervalId = setInterval(checkMail, 5000);
+        }
+
+        async function checkMail() {
+            if (!login || !domain) return;
+            document.getElementById('status').innerText = "Refreshing...";
+            
+            try {
+                // Fetch list of messages
+                const res = await fetch(`https://1secmail.com{login}&domain=${domain}`);
+                const messages = await res.json();
+                
+                document.getElementById('status').innerText = "Active";
+                
+                if (messages.length === 0) {
+                    document.getElementById('emails').innerHTML = "Inbox is empty.";
+                    return;
+                }
+
+                document.getElementById('emails').innerHTML = "";
+                
+                // Fetch details for each message
+                for (let msg of messages) {
+                    const detailRes = await fetch(`https://1secmail.com{login}&domain=${domain}&id=${msg.id}`);
+                    const detail = await detailRes.json();
+                    
+                    const mailElement = document.createElement('div');
+                    mailElement.className = 'mail-item';
+                    mailElement.innerHTML = `
+                        <div class="sender">From: ${detail.from}</div>
+                        <div class="subject">Subject: ${detail.subject}</div>
+                        <div class="content">${detail.textBody || detail.htmlBody}</div>
+                    `;
+                    document.getElementById('emails').appendChild(mailElement);
+                }
+            } catch (err) {
+                document.getElementById('status').innerText = "Error";
+                console.error(err);
+            }
+        }
+
+        // Initialize on load
+        createNewEmail();
+    </script>
+</body>
+</html>
